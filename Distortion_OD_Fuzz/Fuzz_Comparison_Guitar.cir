@@ -1,0 +1,80 @@
+* Fuzz comparison 2: guitar pickup + volume pot (LTspice)
+* Simplified Strat-like pickup: 6k resistance, 2.3H inductance,
+* 100p winding capacitance, 250k volume pot, 470p cable capacitance.
+* VOL is electrical wiper position, not a physical audio-taper dial number.
+.param AMP=150m VOL=1
+VD d_src 0 SINE(0 {AMP} {FREQ}) AC 1
+RDpu d_src d_pu_r 6k
+LDpu d_pu_r d_pu 2.3
+CDpu d_pu 0 100p
+RDvtop d_pu d_in {1+249998*(1-VOL)}
+RDvbot d_in 0 {1+249998*VOL}
+CDcable d_in 0 470p
+VF f_src 0 SINE(0 {AMP} {FREQ}) AC 1
+RFpu f_src f_pu_r 6k
+LFpu f_pu_r f_pu 2.3
+CFpu f_pu 0 100p
+RFvtop f_pu f_in {1+249998*(1-VOL)}
+RFvbot f_in 0 {1+249998*VOL}
+CFcable f_in 0 470p
+
+* Two independent pedals; same supply, model and load.
+* FUZZ 1 = maximum on both; 0 = minimum. TONE 0 = darker, 1 = brighter.
+* Output volumes are at maximum (fixed pot resistance to ground).
+.param FUZZ=1 TONE=0.5 RCFF=5.6k FREQ=440
+Vdd vcc 0 9
+* Explicit illustrative silicon model; same model in both pedals.
+.model QSi NPN(IS=14.34f BF=255.9 VAF=74.03 IKF=0.2847 ISE=14.34f NE=1.307 BR=6.092 RB=10 RC=1 RE=0.1 CJE=22.01p VJE=0.75 MJE=0.377 CJC=7.306p VJC=0.75 MJC=0.3416 TF=411.1p TR=46.91n)
+.model DSi D(IS=2.52n N=1.752 RS=0.568 CJO=4p TT=4n BV=100 IBV=100u)
+
+* === DOOZZTORTION (book Figure 84) ===
+CD0 vcc 0 47u
+RDp d_in 0 1Meg
+CD1 d_in d_base 470n
+RD1 vcc d_base 1.3Meg
+RD2 d_base 0 510k
+RD3 vcc d_col 9.1k
+QD1 d_col d_base d_emit QSi
+RD4 d_emit 0 2.2k
+RDg d_emit d_bypass {1+999*(1-FUZZ)}
+CD3 d_bypass 0 47u
+CD2 d_col d_clip 1u
+DD1 d_clip 0 DSi
+DD2 0 d_clip DSi
+* 10k tone pot: capacitor on wiper, as in book.
+RDt1 d_clip d_tone_w {1+9998*(1-TONE)}
+RDt2 d_tone_w d_out {1+9998*TONE}
+CD4 d_tone_w 0 10n
+RDvol d_out 0 100k
+RDload d_out 0 1Meg
+
+* === SILICON NPN FUZZ FACE ===
+* Typical classic values; silicon supply-side resistor = 330 ohms.
+* Output from supply-side junction, NOT directly from Q2 collector.
+CF1 f_in f_b1 2.2u
+RF1 vcc f_b2 33k
+QF1 f_b2 f_b1 0 QSi
+QF2 f_c2 f_b2 f_e2 QSi
+RF2 vcc f_tap 330
+RF3 f_tap f_c2 {RCFF}
+RFfb f_e2 f_b1 100k
+* 1k fuzz pot split at wiper; 22u capacitor shunts AC to ground.
+RFfuzz1 f_e2 f_w {1+998*(1-FUZZ)}
+RFfuzz2 f_w 0 {1+998*FUZZ}
+CF2 f_w 0 22u
+CF3 f_tap f_out 10n
+RFvol f_out 0 500k
+RFload f_out 0 1Meg
+
+* Optional OP or AC test: comment .tran and .step, uncomment one:
+* .op
+* .ac dec 100 20 20000
+* Bias: inspect V(d_col), V(d_emit), V(f_b2), V(f_e2), V(f_c2).
+* RCFF = 5.6k here to bias Q2 near 4.5V with this illustrative model.
+* Set RCFF=8.2k to explore the classic fixed resistor and changed bias.
+* Output voltages will differ substantially; compare shape after level matching.
+* .four 440 V(d_out) V(f_out)
+
+.step param VOL list 1 0.5 0.1 0.01
+.tran 5u 300m 250m 5u
+.end

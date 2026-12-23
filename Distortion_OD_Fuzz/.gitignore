@@ -1,0 +1,15 @@
+# LTspice generated files
+*.raw
+*.fft
+*.log
+*.db
+*.emf
+*.log.plt
+*.bak
+
+# Julia generated results
+*_sweep.csv
+*_coefficients.csv
+
+# macOS
+.DS_Store
